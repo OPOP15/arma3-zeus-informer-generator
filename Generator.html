@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zeus / Eden 代碼產生器（線人／審訊）</title>
+<style>
+:root { --bg:#16191d; --panel:#1f242a; --line:#2f363e; --text:#e3e6e8; --dim:#9aa3ab; --acc:#e8a33d; --acc2:#4fc3f7; --bad:#ff6b5b; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Microsoft JhengHei","Noto Sans TC",sans-serif; }
+header { padding:14px 20px; background:#101316; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+header h1 { font-size:18px; margin:0 16px 0 0; color:var(--acc); }
+.tab { background:none; border:1px solid var(--line); color:var(--dim); padding:6px 16px; border-radius:6px; cursor:pointer; font:inherit; }
+.tab.on { color:#111; background:var(--acc); border-color:var(--acc); }
+main { max-width:1100px; margin:0 auto; padding:16px 20px 60px; }
+section.page { display:none; }
+section.page.on { display:block; }
+fieldset { border:1px solid var(--line); border-radius:8px; margin:0 0 14px; padding:12px 14px 14px; background:var(--panel); }
+legend { color:var(--acc2); padding:0 6px; }
+label { display:block; margin:8px 0 3px; color:var(--dim); font-size:13px; }
+input[type=text], input[type=number], textarea, select { width:100%; background:#12161a; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:6px 8px; font:inherit; }
+textarea { resize:vertical; min-height:60px; }
+.row { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.check { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--text); font-size:14px; }
+.check input { width:auto; }
+.opt { display:grid; grid-template-columns:1fr 1.4fr auto auto; gap:8px; align-items:start; padding:8px 0; border-top:1px dashed var(--line); }
+.opt:first-child { border-top:none; }
+.opt .end { display:flex; align-items:center; gap:4px; font-size:13px; color:var(--dim); white-space:nowrap; padding-top:7px; }
+button.small { background:#2a3139; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:5px 10px; cursor:pointer; font:inherit; }
+button.small:hover { border-color:var(--acc); }
+button.del { color:var(--bad); }
+.hint { color:var(--dim); font-size:12.5px; margin-top:4px; }
+.out { position:relative; }
+.out textarea { min-height:180px; font:12.5px/1.4 Consolas,monospace; color:#cfe8c8; }
+.copy { position:absolute; right:10px; top:10px; background:var(--acc); color:#111; border:none; border-radius:5px; padding:6px 14px; cursor:pointer; font:inherit; font-weight:bold; }
+.how { color:var(--dim); font-size:13px; }
+.how b { color:var(--text); }
+.opt .kt { margin-left:4px; }
+@media (max-width:640px) { .opt { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Zeus / Eden 代碼產生器</h1>
+  <button class="tab on" data-tab="inf">線人</button>
+  <button class="tab" data-tab="int">審訊</button>
+  <select id="lang" style="margin-left:auto;width:auto"><option value="zh">中文</option><option value="en">English</option></select>
+</header>
+<main>
+
+<!-- ============================================================ 線人 -->
+<section class="page on" id="inf">
+  <fieldset>
+    <legend>匯入（貼上 Claude 寫好的台詞）</legend>
+    <textarea id="inf_import" placeholder="把 Claude 給你的整段 { ... } 貼在這裡"></textarea>
+    <button class="small" id="inf_import_btn">套用到下面的欄位</button> <span class="hint" id="inf_import_msg">會覆蓋名字、標題、開場白和所有對話選項。</span>
+  </fieldset>
+  <fieldset>
+    <legend>基本</legend>
+    <div class="row">
+      <div><label>線人名字（字幕上顯示）</label><input type="text" id="inf_name" value="線人"></div>
+      <div><label>選單標題</label><input type="text" id="inf_title" value="與線人對話"></div>
+      <div><label>互動選項文字（滾輪選單）</label><input type="text" id="inf_action" value="與線人對話"></div>
+    </div>
+    <label>開場白（每次開始對話時說，可留空）</label>
+    <input type="text" id="inf_greet" value="你們來的有點晚阿，算了。">
+  </fieldset>
+
+  <fieldset>
+    <legend>對話選項（最多 9 個，數字鍵 1～9）</legend>
+    <div id="inf_opts"></div>
+    <button class="small" id="inf_add">＋ 新增選項</button>
+    <div class="hint">勾「結束」的選項，回答完就會關閉對話（例如「知道了，謝謝」）。勾「情報」的選項，線人回答時，附近的玩家日誌（「線人」分頁）會多一筆（每個問題只記一次）。</div>
+  </fieldset>
+
+  <fieldset>
+    <legend>設定</legend>
+    <div class="row">
+      <div><label>字幕顯示範圍（公尺，以線人為中心）</label><input type="number" id="inf_radius" value="10" min="0"></div>
+      <div><label>互動距離（公尺）</label><input type="number" id="inf_adist" value="3" min="1"></div>
+      <div><label>走遠自動關閉選單（公尺）</label><input type="number" id="inf_cdist" value="8" min="2"></div>
+      <div><label>字幕高度（畫面由下往上 %）</label><input type="number" id="inf_subh" value="25" min="5" max="90"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="inf_player" checked> 玩家的問話也顯示成字幕</label>
+    <label class="check"><input type="checkbox" id="inf_freeze" checked> 線人原地不動（不會走掉、不會逃跑）</label>
+    <label class="check"><input type="checkbox" id="inf_captive"> 敵人不攻擊線人</label>
+  </fieldset>
+
+  <fieldset class="out">
+    <legend>產生的代碼</legend>
+    <button class="copy" data-for="inf_out">複製</button>
+    <textarea id="inf_out" readonly></textarea>
+    <div class="how"><b>用法：</b>宙斯 → 雙擊線人單位 → 貼進宙斯單位的 <b>INIT</b>（執行選 <b>L</b>），或貼進 <b>Eden 單位的 init 欄位</b>（也可存成組合，任務需有 <code>zeusCompositionScriptLevel = 2;</code>）。所有玩家（含中途加入）都會有對話選項，勾了「情報」的回答會記進日誌「線人」分頁。</div>
+  </fieldset>
+</section>
+
+<!-- ============================================================ 審訊 -->
+<section class="page" id="int">
+  <fieldset>
+    <legend>匯入（貼上 Claude 寫好的台詞）</legend>
+    <textarea id="int_import" placeholder="把 Claude 給你的整段 { ... } 貼在這裡"></textarea>
+    <button class="small" id="int_import_btn">套用到下面的欄位</button> <span class="hint" id="int_import_msg">會覆蓋名字、情報和所有台詞；壓力數值不變。</span>
+  </fieldset>
+  <fieldset>
+    <legend>基本</legend>
+    <div class="row">
+      <div><label>俘虜名字（字幕上顯示）</label><input type="text" id="int_name" value="俘虜"></div>
+      <div><label>開始方式</label>
+        <select id="int_mode"><option value="0">被 ACE 上銬後才能審訊（照常戰鬥）</option><option value="1">立即綁住（劇情俘虜）</option><option value="2">沒有 ACE：靠近用滾輪「逮捕」（靠得夠近就能抓）</option></select></div>
+      <div><label>立即綁住時的姿勢</label>
+        <select id="int_start"><option value="0">綁住（坐在地上）</option><option value="1">投降（舉手）</option></select></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>情報（壓力滿了說出來）</legend>
+    <label>招供時說的話（字幕）</label>
+    <input type="text" id="int_reveal" value="好……好，我說！武器藏在北邊的倉庫裡！">
+    <div class="row">
+      <div><label>日誌標題（玩家陣營收到情報通知）</label><input type="text" id="int_ititle" value="審訊情報"></div>
+    </div>
+    <label>日誌內容（可以換行）</label>
+    <textarea id="int_itext">俘虜供稱：武器藏在北邊的倉庫裡。</textarea>
+  </fieldset>
+
+  <fieldset>
+    <legend>台詞（每行一句，隨機抽一句）</legend>
+    <div class="row">
+      <div><label>審訊者問話</label><textarea id="int_q">說！誰派你來的？
+你們的武器藏在哪？
+我沒什麼耐心了。</textarea></div>
+      <div><label>俘虜反應：壓力低（0～35%）</label><textarea id="int_l0">我什麼都不知道！
+你們抓錯人了！
+呸！</textarea></div>
+    </div>
+    <div class="row">
+      <div><label>俘虜反應：壓力中（35～70%）</label><textarea id="int_l1">拜託……別打了……
+我真的……不能說……
+他們會殺了我的……</textarea></div>
+      <div><label>俘虜反應：壓力高（70% 以上）</label><textarea id="int_l2">好……好……讓我想想……
+別……別再打了……我快說了……
+我說……我說就是了……</textarea></div>
+    </div>
+    <div class="row">
+      <div><label>招供之後再審訊的反應</label><textarea id="int_done">我已經全部說了！
+真的沒有了！</textarea></div>
+      <div><label>俘虜死亡時的提示</label><input type="text" id="int_dead" value="俘虜死了，什麼都沒問出來……"></div>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>壓力與規則（滿 100 招供，玩家看不到壓力值）</legend>
+    <div class="row">
+      <div><label>問話 +</label><input type="number" id="int_pq" value="15"></div>
+      <div><label>威嚇（蹲下逼問）+</label><input type="number" id="int_pi" value="25"></div>
+      <div><label>槍托打 +</label><input type="number" id="int_ph" value="35"></div>
+      <div><label>每次被打受傷（0～1）</label><input type="number" id="int_dmg" value="0.12" step="0.01"></div>
+    </div>
+    <div class="row">
+      <div><label>意志力最小值</label><input type="number" id="int_wmin" value="0.8" step="0.1"></div>
+      <div><label>意志力最大值</label><input type="number" id="int_wmax" value="1.3" step="0.1"></div>
+      <div><label>停手幾秒後壓力開始下降（0＝不下降）</label><input type="number" id="int_ddelay" value="60"></div>
+      <div><label>每秒下降多少</label><input type="number" id="int_drate" value="0.5" step="0.1"></div>
+    </div>
+    <div class="row">
+      <div><label>字幕顯示範圍（公尺，以俘虜為中心）</label><input type="number" id="int_radius" value="10" min="0"></div>
+      <div><label>字幕高度（畫面由下往上 %）</label><input type="number" id="int_subh" value="25" min="5" max="90"></div>
+    </div>
+    <div class="hint">實際加的壓力 = 數值 ÷ 意志力（每個俘虜隨機）。受傷累積到 1 就會死。</div>
+  </fieldset>
+
+  <fieldset class="out">
+    <legend>產生的代碼</legend>
+    <button class="copy" data-for="int_out">複製</button>
+    <textarea id="int_out" readonly></textarea>
+    <div class="how"><b>用法：</b>宙斯 → 雙擊單位 → 貼進 <b>INIT</b>（執行選 <b>L</b>），或貼進 <b>Eden 單位的 init 欄位</b>（也可存成組合，任務需有 <code>zeusCompositionScriptLevel = 2;</code>）。「被 ACE 上銬後才能審訊」：他會照常戰鬥，被束線帶上銬、而且沒被押送時，玩家靠近才會有「審訊」選項，審訊結束會自動重新上銬。「沒有 ACE」：不需要任何模組，他會照常戰鬥，玩家靠近他（約 2 公尺內）滾輪選「逮捕」（約 2.5 秒），被抓後就能審訊。審訊中滾輪選單有：問話、威嚇、槍托反手／正手、處決、結束審訊。<br>動畫做法參考 M9-SD 的 Interrogation Module（MIT License）。</div>
+  </fieldset>
+</section>
+</main>
+
+<footer style="padding:14px 20px;color:var(--dim);font-size:13px;border-top:1px solid var(--line)">Inspired by <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3041863730" target="_blank" style="color:var(--acc2)">Interrogation/Execution Module</a> by Ball, Dragon (M9-SD), MIT License.</footer>
+<script>
+/* ------------------------------------------------------------ helpers */
+const $ = id => document.getElementById(id);
+const sqRaw = s => '"' + String(s).replace(/"/g, '""') + '"';
+const sq = s => sqRaw(String(s).replace(/\r?\n/g, ' ').replace(/</g, '＜').replace(/>/g, '＞'));
+const num = (id, def) => { const v = parseFloat($(id).value); return isFinite(v) ? v : def; };
+const lines = id => { const a = $(id).value.split(/\r?\n/).map(s => s.trim()).filter(Boolean); return a.length ? a : ['……']; };
+const arr = a => '[' + a.join(',') + ']';
+const oneLine = s => s.replace(/\s*\n\s*/g, ' ').trim();
+
+
+/* ------------------------------------------------------------ i18n (zh / en) */
+const EN_UI = {
+  'Zeus / Eden 代碼產生器（線人／審訊）': 'Zeus / Eden Code Generator (Informant / Interrogation)',
+  'Zeus / Eden 代碼產生器': 'Zeus / Eden Code Generator',
+  '線人': 'Informant', '審訊': 'Interrogation',
+  '匯入（貼上 Claude 寫好的台詞）': 'Import (paste the lines Claude wrote)',
+  '套用到下面的欄位': 'Apply to the fields below',
+  '會覆蓋名字、標題、開場白和所有對話選項。': 'Overwrites the name, title, greeting and all dialogue options.',
+  '基本': 'Basics',
+  '線人名字（字幕上顯示）': 'Informant name (shown in subtitles)',
+  '選單標題': 'Menu title',
+  '互動選項文字（滾輪選單）': 'Interaction text (scroll menu)',
+  '開場白（每次開始對話時說，可留空）': 'Greeting (said each time a conversation starts, may be empty)',
+  '對話選項（最多 9 個，數字鍵 1～9）': 'Dialogue options (up to 9, number keys 1-9)',
+  '＋ 新增選項': '+ Add option',
+  '勾「結束」的選項，回答完就會關閉對話（例如「知道了，謝謝」）。勾「情報」的選項，線人回答時，附近的玩家日誌（「線人」分頁）會多一筆（每個問題只記一次）。': 'Tick "End" and the conversation closes after that answer (e.g. "Got it, thanks"). Tick "Intel" and when the informant answers, nearby players get a diary entry (on the "Informant" tab), once per question.',
+  '設定': 'Settings',
+  '字幕顯示範圍（公尺，以線人為中心）': 'Subtitle range (metres, centred on the informant)',
+  '互動距離（公尺）': 'Interaction distance (metres)',
+  '走遠自動關閉選單（公尺）': 'Close the menu when you walk away (metres)',
+  '字幕高度（畫面由下往上 %）': 'Subtitle height (% from the bottom of the screen)',
+  '玩家的問話也顯示成字幕': "Show the player's questions as subtitles too",
+  '線人原地不動（不會走掉、不會逃跑）': 'Informant stays put (does not walk off or flee)',
+  '敵人不攻擊線人': 'Enemies do not attack the informant',
+  '產生的代碼': 'Generated code',
+  '複製': 'Copy',
+  '已複製！': 'Copied!',
+  '用法：': 'Usage:',
+  '宙斯 → 雙擊線人單位 → 貼進宙斯單位的': "Zeus → double-click the informant → paste into the Zeus unit's",
+  '（執行選': '(run on',
+  '），或貼進': '), or paste into the',
+  'Eden 單位的 init 欄位': "Eden unit's init field",
+  '（也可存成組合，任務需有': '(or save it as a composition; the mission needs',
+  '）。所有玩家（含中途加入）都會有對話選項，勾了「情報」的回答會記進日誌「線人」分頁。': '). All players (including late joiners) get the dialogue options, and answers marked "Intel" are written to the "Informant" diary tab.',
+  '會覆蓋名字、情報和所有台詞；壓力數值不變。': 'Overwrites the name, intel and all lines; pressure values stay.',
+  '俘虜名字（字幕上顯示）': 'Prisoner name (shown in subtitles)',
+  '開始方式': 'Start mode',
+  '被 ACE 上銬後才能審訊（照常戰鬥）': 'Only after being handcuffed with ACE (fights normally)',
+  '立即綁住（劇情俘虜）': 'Bound at once (story prisoner)',
+  '沒有 ACE：靠近用滾輪「逮捕」（靠得夠近就能抓）': 'No ACE: get close and use the scroll action "Arrest" (close enough is enough)',
+  '立即綁住時的姿勢': 'Pose when bound at once',
+  '綁住（坐在地上）': 'Bound (sitting on the ground)',
+  '投降（舉手）': 'Surrendering (hands up)',
+  '情報（壓力滿了說出來）': 'Intel (revealed when pressure is full)',
+  '招供時說的話（字幕）': 'What he says when he talks (subtitle)',
+  '日誌標題（玩家陣營收到情報通知）': "Diary title (the players' side gets an intel notification)",
+  '日誌內容（可以換行）': 'Diary text (line breaks allowed)',
+  '台詞（每行一句，隨機抽一句）': 'Lines (one per row, one is picked at random)',
+  '審訊者問話': "Interrogator's questions",
+  '俘虜反應：壓力低（0～35%）': 'Prisoner reaction: low pressure (0-35%)',
+  '俘虜反應：壓力中（35～70%）': 'Prisoner reaction: medium pressure (35-70%)',
+  '俘虜反應：壓力高（70% 以上）': 'Prisoner reaction: high pressure (70% and up)',
+  '招供之後再審訊的反應': 'Reaction when questioned again after he has talked',
+  '俘虜死亡時的提示': 'Message when the prisoner dies',
+  '壓力與規則（滿 100 招供，玩家看不到壓力值）': 'Pressure and rules (talks at 100, players cannot see the pressure)',
+  '問話 +': 'Question +',
+  '威嚇（蹲下逼問）+': 'Intimidate (crouch and press) +',
+  '槍托打 +': 'Pistol whip +',
+  '每次被打受傷（0～1）': 'Damage per hit (0-1)',
+  '意志力最小值': 'Willpower minimum',
+  '意志力最大值': 'Willpower maximum',
+  '停手幾秒後壓力開始下降（0＝不下降）': 'Seconds after you stop before pressure starts to drop (0 = never)',
+  '每秒下降多少': 'Drop per second',
+  '字幕顯示範圍（公尺，以俘虜為中心）': 'Subtitle range (metres, centred on the prisoner)',
+  '實際加的壓力 = 數值 ÷ 意志力（每個俘虜隨機）。受傷累積到 1 就會死。': 'Pressure actually added = value ÷ willpower (random per prisoner). He dies when the damage adds up to 1.',
+  '宙斯 → 雙擊單位 → 貼進': 'Zeus → double-click the unit → paste into',
+  '）。「被 ACE 上銬後才能審訊」：他會照常戰鬥，被束線帶上銬、而且沒被押送時，玩家靠近才會有「審訊」選項，審訊結束會自動重新上銬。「沒有 ACE」：不需要任何模組，他會照常戰鬥，玩家靠近他（約 2 公尺內）滾輪選「逮捕」（約 2.5 秒），被抓後就能審訊。審訊中滾輪選單有：問話、威嚇、槍托反手／正手、處決、結束審訊。': '). "Only after ACE handcuffs": he keeps fighting normally; once he is zip-tied or handcuffed and is not being escorted, players who get close see the "Interrogate" action, and he is handcuffed again when the interrogation ends. "No ACE": no mods needed; he keeps fighting normally, and a player close to him (about 2 m) picks "Arrest" from the scroll menu (about 2.5 s), after which he can be interrogated. The interrogation menu has: Question, Intimidate, Pistol whip (backhand / forehand), Execute, End interrogation.',
+  '動畫做法參考 M9-SD 的 Interrogation Module（MIT License）。': "Animation approach follows M9-SD's Interrogation Module (MIT License).",
+  '找不到 { ... }': '{ ... } not found',
+  '已套用 ✔': 'Applied ✔',
+  '格式錯誤：': 'Format error: '
+};
+const EN_PH = {
+  '把 Claude 給你的整段 { ... } 貼在這裡': 'Paste the whole { ... } Claude gave you here'
+};
+const ROW_TXT = {
+  zh: { q: '玩家問的話（選單上的選項）', a: '線人的回答', k: '情報', e: '結束', d: '刪除' },
+  en: { q: 'What the player asks (menu entry)', a: "Informant's answer", k: 'Intel', e: 'End', d: 'Delete' }
+};
+const S = {
+  zh: { inf_subj: '線人', int_subj: '情報', colon: '：', act_int: '審訊：', a_q: '問話', a_i: '威嚇（蹲下逼問）', a_b: '槍托反手', a_f: '槍托正手', a_k: '處決', a_e: '結束審訊', a_safe: '（保險）', a_arrest: '逮捕', h_arr1: '逮捕中…', h_arr2: '已逮捕', h_arr3: '逮捕失敗', dflt_prisoner: '俘虜', dflt_ititle: '審訊情報', dflt_nocontent: '（沒有內容）', dflt_dead: '俘虜死了。', dflt_talk: '對話', dflt_inf: '線人' },
+  en: { inf_subj: 'Informant', int_subj: 'Intel', colon: ': ', act_int: 'Interrogate: ', a_q: 'Question', a_i: 'Intimidate (crouch and press)', a_b: 'Pistol whip (backhand)', a_f: 'Pistol whip (forehand)', a_k: 'Execute', a_e: 'End interrogation', a_safe: '(safety)', a_arrest: 'Arrest', h_arr1: 'Arresting…', h_arr2: 'Arrested', h_arr3: 'Arrest failed', dflt_prisoner: 'Prisoner', dflt_ititle: 'Interrogation intel', dflt_nocontent: '(no content)', dflt_dead: 'The prisoner died.', dflt_talk: 'Talk', dflt_inf: 'Informant' }
+};
+const ZH_FROM_EN = Object.fromEntries(Object.entries(EN_UI).map(([k, v]) => [v, k]));
+const DEF_EN = {
+  inf_name: 'Informant', inf_title: 'Talk to the informant', inf_action: 'Talk to the informant',
+  inf_greet: "You're a bit late. Never mind.",
+  int_name: 'Prisoner', int_reveal: "Alright... alright, I'll talk! The weapons are in the warehouse to the north!",
+  int_ititle: 'Interrogation intel', int_itext: 'The prisoner says the weapons are hidden in the warehouse to the north.',
+  int_q: "Talk! Who sent you?\nWhere are your weapons hidden?\nI'm running out of patience.",
+  int_l0: "I don't know anything!\nYou've got the wrong man!\nPah!",
+  int_l1: "Please... stop hitting me...\nI really... can't tell you...\nThey'll kill me...",
+  int_l2: "Okay... okay... let me think...\nStop... stop hitting me... I'm about to talk...\nI'll talk... I'll talk, alright...",
+  int_done: "I already told you everything!\nThat's really all I know!",
+  int_dead: 'The prisoner died without giving anything up...'
+};
+const DEF_ZH = {};
+Object.keys(DEF_EN).forEach(id => { DEF_ZH[id] = $(id).value; });
+const ROW_DEF = {
+  zh: null,
+  en: [
+    ['Hi, any intel?', 'I saw some radicals. Their truck was full of vests.'],
+    ['Nice weather today.', "Yeah, but did you come here to ask me about the weather?"],
+    ['Got it, thanks.', 'Now go, before someone sees us!']
+  ]
+};
+let lang = 'zh';
+try { lang = localStorage.getItem('gen_lang') || ((navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en'); } catch (e) { lang = ((navigator.language || 'zh').toLowerCase().startsWith('zh') ? 'zh' : 'en'); }
+if (lang !== 'zh' && lang !== 'en') lang = 'zh';
+const START_LANG = lang;
+lang = 'zh';
+let ready = false;
+const L = k => (lang === 'en' && EN_UI[k]) || k;
+const fill = t => t.replace(/@@(\w+)@@/g, (m, k) => (S[lang][k] !== undefined ? S[lang][k] : m));
+function rowText(d) {
+  const t = ROW_TXT[lang];
+  d.querySelector('.q').placeholder = t.q;
+  d.querySelector('.a').placeholder = t.a;
+  d.querySelector('.kt').textContent = t.k;
+  d.querySelector('.et').textContent = t.e;
+  d.querySelector('.del').textContent = t.d;
+}
+function applyLang(to) {
+  const from = lang;
+  lang = to;
+  try { localStorage.setItem('gen_lang', lang); } catch (e) {}
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+  $('lang').value = lang;
+  const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(n => {
+    const v = n.nodeValue, k = v.trim();
+    if (!k) return;
+    const r = lang === 'en' ? EN_UI[k] : ZH_FROM_EN[k];
+    if (r) n.nodeValue = v.replace(k, () => r);
+  });
+  document.querySelectorAll('[placeholder]').forEach(e => {
+    const ph = e.getAttribute('placeholder');
+    if (lang === 'en' && EN_PH[ph]) e.setAttribute('placeholder', EN_PH[ph]);
+    else if (lang === 'zh') { const z = Object.keys(EN_PH).find(k => EN_PH[k] === ph); if (z) e.setAttribute('placeholder', z); }
+  });
+  const dFrom = from === 'en' ? DEF_EN : DEF_ZH, dTo = lang === 'en' ? DEF_EN : DEF_ZH;
+  Object.keys(DEF_EN).forEach(id => { const el = $(id); if (el && el.value === dFrom[id]) el.value = dTo[id]; });
+  document.querySelectorAll('#inf_opts .opt').forEach((d, i) => {
+    rowText(d);
+    const fr = ROW_DEF[from][i], to2 = ROW_DEF[lang][i];
+    if (fr && to2) {
+      if (d.querySelector('.q').value === fr[0]) d.querySelector('.q').value = to2[0];
+      if (d.querySelector('.a').value === fr[1]) d.querySelector('.a').value = to2[1];
+    }
+  });
+  if (ready) render();
+}
+$('lang').addEventListener('change', () => applyLang($('lang').value));
+
+/* ------------------------------------------------------------ tabs */
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === b.dataset.tab));
+}));
+document.querySelectorAll('.copy').forEach(b => b.addEventListener('click', () => {
+  const t = $(b.dataset.for);
+  t.select();
+  navigator.clipboard ? navigator.clipboard.writeText(t.value) : document.execCommand('copy');
+  b.textContent = L('已複製！');
+  setTimeout(() => b.textContent = L('複製'), 1200);
+}));
+
+/* Eden init (this) and Zeus exec (_this) share the same code; in an init only the machine that owns the unit runs it */
+const PRE = 'private _u = objNull; private _in = false; if (!isNil "this") then {if (this isEqualType objNull) then {_u = this; _in = true}}; if (isNull _u && {!isNil "_this"}) then {if (_this isEqualType objNull) then {_u = _this}}; if (isNull _u || {_in && {!local _u}}) exitWith {}; ';
+
+/* ------------------------------------------------------------ 線人 options */
+const INF_DEFAULT = [
+  ['HI，有什麼情報嗎?', '我看到一些激進分子，他們的貨車上運了很多背心', false],
+  ['今天天氣真好', '是阿，但是你們是來問我天氣的嗎?', false],
+  ['知道了，謝謝', '快離開吧，不要讓我暴露了!', true]
+];
+function addOpt(q = '', a = '', end = false, key = false) {
+  const box = $('inf_opts');
+  if (box.children.length >= 9) return;
+  const d = document.createElement('div');
+  d.className = 'opt';
+  d.innerHTML = '<input type="text" class="q"><input type="text" class="a"><label class="end"><input type="checkbox" class="k"><span class="kt"></span></label><label class="end"><input type="checkbox" class="e"><span class="et"></span></label><button class="small del"></button>';
+  rowText(d);
+  d.querySelector('.q').value = q;
+  d.querySelector('.a').value = a;
+  d.querySelector('.e').checked = end;
+  d.querySelector('.k').checked = key;
+  d.querySelector('.del').addEventListener('click', () => { d.remove(); render(); });
+  box.appendChild(d);
+}
+$('inf_add').addEventListener('click', () => { addOpt(); render(); });
+ROW_DEF.zh = INF_DEFAULT.map(o => [o[0], o[1]]);
+INF_DEFAULT.forEach(o => addOpt(...o));
+applyLang(START_LANG);
+
+/* ------------------------------------------------------------ 線人 SQF */
+const INF_SQF = String.raw`[[_u, %CFG%, %FREEZE%, %CAPTIVE%], {
+params ["_npc", "_cfg", "_freeze", "_captive"];
+if (isNull _npc) exitWith {};
+if (local _npc) then {
+if (_freeze) then {_npc disableAI "MOVE"; _npc disableAI "PATH"; _npc allowFleeing 0;};
+if (_captive) then {_npc setCaptive true;};
+};
+if (!hasInterface) exitWith {};
+waitUntil {sleep 0.5; !isNull player};
+if (true) then {
+OP_sub_show = {
+params ["_who", "_text", ["_h", 0.25]];
+if (!hasInterface) exitWith {};
+private _layer = "OP_sub" call BIS_fnc_rscLayer;
+_layer cutRsc ["RscTitleDisplayEmpty", "PLAIN", 0, false];
+private _d = uiNamespace getVariable ["RscTitleDisplayEmpty", displayNull];
+private _c = _d ctrlCreate ["RscStructuredText", -1];
+_c ctrlSetPosition [safeZoneX + 0.15 * safeZoneW, safeZoneY + safeZoneH * (1 - _h), 0.7 * safeZoneW, 0.14 * safeZoneH];
+_c ctrlSetStructuredText parseText format ["<t align='center' shadow='2' size='1.15'><t color='#E8C547'>%1:</t><br/>%2</t>", _who, _text];
+_c ctrlCommit 0;
+OP_sub_id = (missionNamespace getVariable ["OP_sub_id", 0]) + 1;
+[OP_sub_id, _text, _layer] spawn {params ["_id", "_text", "_layer"]; sleep (2.5 + 0.15 * count _text); if (OP_sub_id == _id) then {_layer cutFadeOut 0.5}};
+};
+};
+if (true) then {
+if (isNil "OP_inf_talking") then {OP_inf_talking = false; OP_inf_busy = false; OP_inf_npc = objNull;};
+OP_inf_say = {
+params ["_npc", "_who", "_text"];
+if (_text == "") exitWith {};
+private _r = (_npc getVariable "OP_inf_cfg") select 6;
+private _to = allPlayers select {_x isKindOf "CAManBase" && {(_x distance _npc) <= _r}};
+if !(player in _to) then {_to pushBack player};
+[_who, _text, (_npc getVariable "OP_inf_cfg") select 9] remoteExec ["OP_sub_show", _to];
+sleep (2 + 0.15 * count _text);
+};
+OP_inf_menu = {
+params ["_npc"];
+private _cfg = _npc getVariable "OP_inf_cfg";
+private _m = [[_cfg select 0, true]];
+{
+_m pushBack [_x select 0, [_forEachIndex + 2], "", -5, [["expression", format ["OP_inf_busy = true; [%1] spawn OP_inf_select", _forEachIndex]]], "1", "1"];
+} forEach (_cfg select 3);
+OP_inf_menuData = _m;
+showCommandingMenu "#USER:OP_inf_menuData";
+};
+OP_inf_start = {
+params ["_npc"];
+if (OP_inf_talking) exitWith {};
+OP_inf_talking = true; OP_inf_busy = true; OP_inf_npc = _npc;
+[_npc] spawn {
+params ["_npc"];
+private _cfg = _npc getVariable "OP_inf_cfg";
+[_npc, _cfg select 1, _cfg select 2] call OP_inf_say;
+OP_inf_busy = false;
+if (OP_inf_talking) then {[_npc] call OP_inf_menu};
+while {OP_inf_talking} do {
+sleep 0.5;
+if (!alive _npc || {!alive player} || {(player distance _npc) > (_cfg select 8)} || {!OP_inf_busy && {commandingMenu == ""}}) then {
+OP_inf_talking = false;
+if (commandingMenu != "") then {showCommandingMenu ""};
+};
+};
+};
+};
+OP_inf_select = {
+params ["_i"];
+private _npc = OP_inf_npc;
+if (isNull _npc || {!OP_inf_talking}) exitWith {OP_inf_busy = false};
+private _cfg = _npc getVariable "OP_inf_cfg";
+((_cfg select 3) select _i) params ["_q", "_a", "_end", ["_key", false]];
+if (_cfg select 4) then {[_npc, name player, _q] call OP_inf_say};
+if (_key) then {
+private _r = _cfg select 6;
+private _to = allPlayers select {_x isKindOf "CAManBase" && {(_x distance _npc) <= _r}};
+if !(player in _to) then {_to pushBack player};
+[[_cfg select 1, _q, _a], {
+params ["_n", "_q", "_a"];
+if (!hasInterface) exitWith {};
+private _k = _n + "|" + _q;
+private _l = missionNamespace getVariable ["OP_inf_log", []];
+if (_k in _l) exitWith {};
+_l pushBack _k;
+OP_inf_log = _l;
+if !(player diarySubjectExists "OP_inf") then {player createDiarySubject ["OP_inf", "@@inf_subj@@"]};
+player createDiaryRecord ["OP_inf", [_n + "@@colon@@" + _q, _a]];
+["intelAdded", [_n]] call BIS_fnc_showNotification;
+}] remoteExec ["call", _to];
+};
+[_npc, _cfg select 1, _a] call OP_inf_say;
+if (_end) then {OP_inf_talking = false};
+OP_inf_busy = false;
+if (OP_inf_talking) then {[_npc] call OP_inf_menu};
+};
+};
+_npc setVariable ["OP_inf_cfg", _cfg];
+_npc addAction [format ["<t color='#FFD27F'>%1</t>", _cfg select 5], {params ["_t"]; [_t] call OP_inf_start;}, nil, 6, true, true, "", "alive _target && {!OP_inf_talking}", _cfg select 7];
+}] remoteExec ["spawn", 0, _u];`;
+
+function genInf() {
+  const opts = [...document.querySelectorAll('#inf_opts .opt')].map(d => {
+    const q = d.querySelector('.q').value.trim() || '……';
+    const a = d.querySelector('.a').value.trim();
+    return arr([sq(q), sq(a), d.querySelector('.e').checked ? 'true' : 'false', d.querySelector('.k').checked ? 'true' : 'false']);
+  });
+  const cfg = arr([
+    sq($('inf_title').value.trim() || S[lang].dflt_talk),
+    sq($('inf_name').value.trim() || S[lang].dflt_inf),
+    sq($('inf_greet').value.trim()),
+    arr(opts),
+    $('inf_player').checked ? 'true' : 'false',
+    sq($('inf_action').value.trim() || S[lang].dflt_talk),
+    String(Math.max(0, num('inf_radius', 10))),
+    String(Math.max(1, num('inf_adist', 3))),
+    String(Math.max(2, num('inf_cdist', 8))),
+    String(Math.min(0.9, Math.max(0.05, num('inf_subh', 25) / 100)))
+  ]);
+  return PRE + fill(oneLine(INF_SQF))
+    .replace('%CFG%', () => cfg)
+    .replace('%FREEZE%', () => ($('inf_freeze').checked ? 'true' : 'false'))
+    .replace('%CAPTIVE%', () => ($('inf_captive').checked ? 'true' : 'false'));
+}
+
+/* ------------------------------------------------------------ 審訊 SQF */
+const INT_SQF = String.raw`[[_u, %CFG%], {
+params ["_p", "_cfg"];
+if (isNull _p) exitWith {};
+if (local _p) then {
+if (isNil {_p getVariable "OP_int_will"}) then {
+private _w = _cfg select 11;
+_p setVariable ["OP_int_will", ((_w select 0) + random (((_w select 1) - (_w select 0)) max 0)) max 0.1, true];
+_p setVariable ["OP_int_p", 0, true];
+_p setVariable ["OP_int_last", serverTime, true];
+};
+if ((_cfg select 15) == 1) then {
+removeAllWeapons _p;
+_p setCaptive true;
+_p disableAI "MOVE"; _p disableAI "PATH"; _p allowFleeing 0;
+if ((_cfg select 10) == 1) then {_p action ["Surrender", _p]} else {_p disableAI "ANIM"};
+};
+};
+if (!hasInterface) exitWith {};
+waitUntil {sleep 0.5; !isNull player};
+if ((((_cfg select 15) == 1 && {(_cfg select 10) == 0}) || {(_cfg select 15) == 2 && {_p getVariable ["OP_int_arrested", false]}}) && {alive _p} && {isNull attachedTo _p}) then {_p switchMove "Acts_AidlPsitMstpSsurWnonDnon_loop"};
+if (true) then {
+OP_sub_show = {
+params ["_who", "_text", ["_h", 0.25]];
+if (!hasInterface) exitWith {};
+private _layer = "OP_sub" call BIS_fnc_rscLayer;
+_layer cutRsc ["RscTitleDisplayEmpty", "PLAIN", 0, false];
+private _d = uiNamespace getVariable ["RscTitleDisplayEmpty", displayNull];
+private _c = _d ctrlCreate ["RscStructuredText", -1];
+_c ctrlSetPosition [safeZoneX + 0.15 * safeZoneW, safeZoneY + safeZoneH * (1 - _h), 0.7 * safeZoneW, 0.14 * safeZoneH];
+_c ctrlSetStructuredText parseText format ["<t align='center' shadow='2' size='1.15'><t color='#E8C547'>%1:</t><br/>%2</t>", _who, _text];
+_c ctrlCommit 0;
+OP_sub_id = (missionNamespace getVariable ["OP_sub_id", 0]) + 1;
+[OP_sub_id, _text, _layer] spawn {params ["_id", "_text", "_layer"]; sleep (2.5 + 0.15 * count _text); if (OP_sub_id == _id) then {_layer cutFadeOut 0.5}};
+};
+};
+if (true) then {
+if (isNil "OP_int_busy") then {OP_int_busy = false; OP_int_ids = [];};
+OP_int_to = {
+params ["_p"];
+private _r = (_p getVariable "OP_int_cfg") select 9;
+private _to = allPlayers select {_x isKindOf "CAManBase" && {(_x distance _p) <= _r}};
+if !(player in _to) then {_to pushBack player};
+_to
+};
+OP_int_say = {
+params ["_p", "_who", "_text"];
+if (_text == "") exitWith {};
+[_who, _text, (_p getVariable "OP_int_cfg") select 14] remoteExec ["OP_sub_show", [_p] call OP_int_to];
+sleep (1.5 + 0.12 * count _text);
+};
+OP_int_move = {
+params ["_u", "_anim"];
+[_u, _anim] remoteExec ["switchMove", 0];
+};
+OP_int_stand = {
+private _t = time + 6;
+waitUntil {sleep 0.1; ((toLower animationState player) in ["acts_executioner_standing", "acts_executioner_standingloop"]) || {time > _t}};
+};
+OP_int_pressure = {
+params ["_p"];
+((_p getVariable "OP_int_cfg") select 8) params ["_delay", "_rate"];
+private _v = _p getVariable ["OP_int_p", 0];
+private _idle = serverTime - (_p getVariable ["OP_int_last", serverTime]) - _delay;
+if (_delay > 0 && {_rate > 0} && {_idle > 0}) then {_v = (_v - _rate * _idle) max 0};
+_v
+};
+OP_int_react = {
+params ["_p", "_gain"];
+private _cfg = _p getVariable "OP_int_cfg";
+if (!alive _p) exitWith {["", _cfg select 13, _cfg select 14] remoteExec ["OP_sub_show", [_p] call OP_int_to]};
+if (_p getVariable ["OP_int_done", false]) exitWith {[_p, _cfg select 0, selectRandom (_cfg select 12)] call OP_int_say};
+private _v = ([_p] call OP_int_pressure) + _gain / (_p getVariable ["OP_int_will", 1]);
+_p setVariable ["OP_int_p", _v, true];
+_p setVariable ["OP_int_last", serverTime, true];
+if (_v >= 100) exitWith {
+_p setVariable ["OP_int_done", true, true];
+[_p, _cfg select 0, _cfg select 3] call OP_int_say;
+[[_cfg select 1, _cfg select 2], {
+params ["_t", "_x2"];
+if (!hasInterface) exitWith {};
+if !(player diarySubjectExists "OP_intel") then {player createDiarySubject ["OP_intel", "@@int_subj@@"]};
+player createDiaryRecord ["OP_intel", [_t, _x2]];
+["intelAdded", [_t]] call BIS_fnc_showNotification;
+}] remoteExec ["call", allPlayers select {side group _x == side group player}];
+};
+private _st = [0, [1, 2] select (_v >= 70)] select (_v >= 35);
+[_p, _cfg select 0, selectRandom ((_cfg select 4) select _st)] call OP_int_say;
+};
+OP_int_end = {
+params [["_free", false]];
+private _p = player getVariable ["OP_int_prisoner", objNull];
+player setVariable ["OP_int_prisoner", objNull];
+{player removeAction _x} forEach OP_int_ids;
+OP_int_ids = [];
+if (alive player) then {[player, ""] call OP_int_move};
+if (!isNull _p) then {
+detach _p;
+_p setVariable ["OP_int_by", objNull, true];
+if (alive _p) then {
+private _ace = ((_p getVariable "OP_int_cfg") select 15) == 0;
+if (_free) then {
+[_p, "Acts_ExecutionVictim_Unbow"] call OP_int_move;
+{[_p, _x] remoteExec ["enableAI", _p]} forEach ["MOVE", "PATH", "ANIM", "AUTOTARGET", "TARGET", "FSM"];
+[_p] join (group player);
+} else {
+if (_ace) then {
+[_p, ""] call OP_int_move;
+{[_p, _x] remoteExec ["enableAI", _p]} forEach ["ANIM", "FSM"];
+[_p] spawn {params ["_p"]; sleep 0.5; ["ace_captives_setHandcuffed", [_p, true], [_p]] call CBA_fnc_targetEvent;};
+} else {
+[_p, "Acts_AidlPsitMstpSsurWnonDnon_loop"] call OP_int_move;
+};
+};
+};
+};
+OP_int_busy = false;
+};
+OP_int_act = {
+params ["_k"];
+private _p = player getVariable ["OP_int_prisoner", objNull];
+if (isNull _p || {OP_int_busy}) exitWith {};
+OP_int_busy = true;
+private _cfg = _p getVariable "OP_int_cfg";
+(_cfg select 6) params ["_ptQ", "_ptI", "_ptH"];
+switch (_k) do {
+case "q": {
+[_p, name player, selectRandom (_cfg select 5)] call OP_int_say;
+[_p, _ptQ] call OP_int_react;
+};
+case "i": {
+[player, "Acts_Executioner_Squat"] call OP_int_move;
+sleep 1;
+[_p, name player, selectRandom (_cfg select 5)] call OP_int_say;
+[_p, _ptI] call OP_int_react;
+[player, "Acts_Executioner_Squat_End"] call OP_int_move;
+call OP_int_stand;
+};
+case "b";
+case "f": {
+private _fore = _k == "f";
+[player, ["Acts_Executioner_Backhand", "Acts_Executioner_Forehand"] select _fore] call OP_int_move;
+[_p, ["Acts_ExecutionVictim_Backhand", "Acts_ExecutionVictim_Forehand"] select _fore] call OP_int_move;
+sleep 0.29;
+playSound3D ["a3\missions_f_beta\data\sounds\firing_drills\target_pop-down_small.wss", _p, false, getPosASL _p, 10, 1, 50];
+sleep ([0.56, 0.81] select _fore);
+playSound3D ["A3\Sounds_F_Orange\MissionSFX\Orange_Lights_Off", _p, false, getPosASL _p, 1.5, 1, 50];
+playSound3D [format ["A3\sounds_f\characters\human-sfx\P0%1\Hit_Max_%2.wss", selectRandom [4, 5, 6, 7, 8, 9], selectRandom [1, 2, 3, 4, 5]], _p, false, getPosASL _p, 1.5, 1, 50];
+_p setDamage ((damage _p) + (_cfg select 7));
+call OP_int_stand;
+if (alive _p) then {[_p, "Acts_ExecutionVictim_Loop"] call OP_int_move};
+[_p, _ptH] call OP_int_react;
+};
+case "k": {
+[player, "Acts_Executioner_Kill"] call OP_int_move;
+[_p, "Acts_ExecutionVictim_Kill"] call OP_int_move;
+sleep 1.7;
+player removeAction (player getVariable ["OP_int_safety", -1]);
+player fire (handgunWeapon player);
+sleep 0.15;
+_p setDamage 1;
+sleep 2;
+[false] call OP_int_end;
+};
+case "e": {[false] call OP_int_end};
+};
+OP_int_busy = false;
+if (!alive _p && {!isNull (player getVariable ["OP_int_prisoner", objNull])}) then {[false] call OP_int_end};
+};
+OP_int_start = {
+params ["_p"];
+if (!alive _p || {alive (_p getVariable ["OP_int_by", objNull])}) exitWith {};
+_p setVariable ["OP_int_by", player, true];
+player setVariable ["OP_int_prisoner", _p];
+OP_int_busy = true;
+[_p] spawn OP_int_begin;
+};
+OP_int_begin = {
+params ["_p"];
+if (((_p getVariable "OP_int_cfg") select 15) == 0) then {
+[[_p], {params ["_p"]; removeAllWeapons _p; _p setCaptive true; {_p disableAI _x} forEach ["MOVE", "PATH", "ANIM", "AUTOTARGET", "TARGET", "FSM"];}] remoteExec ["call", _p];
+["ace_captives_setHandcuffed", [_p, false], [_p]] call CBA_fnc_targetEvent;
+sleep 0.8;
+};
+OP_int_busy = false;
+if (handgunWeapon player == "") then {player addMagazine "16Rnd_9x21_Mag"; player addWeapon "hgun_P07_F"};
+if ((handgunMagazine player) isEqualTo []) then {player addHandgunItem ((getArray (configFile >> "CfgWeapons" >> handgunWeapon player >> "magazines")) select 0)};
+player selectWeapon (handgunWeapon player);
+[player, "Acts_Executioner_Standing"] call OP_int_move;
+_p attachTo [player, [0.45, 0.17, 0]];
+[_p, -43] remoteExec ["setDir", 0];
+[_p, "Acts_ExecutionVictim_Loop"] call OP_int_move;
+OP_int_ids = [];
+{
+OP_int_ids pushBack (player addAction [format ["<t color='#ff7b52'>%1</t>", _x select 0], {params ["", "", "", "_k"]; [_k] spawn OP_int_act;}, _x select 1, 100 - _forEachIndex, false, true, "", "!OP_int_busy"]);
+} forEach [["@@a_q@@", "q"], ["@@a_i@@", "i"], ["@@a_b@@", "b"], ["@@a_f@@", "f"], ["@@a_k@@", "k"], ["@@a_e@@", "e"]];
+private _safe = player addAction ["<t color='#888888'>@@a_safe@@</t>", {}, [], 0, false, false, "DefaultAction", "true"];
+player setVariable ["OP_int_safety", _safe];
+OP_int_ids pushBack _safe;
+[_p] spawn {
+params ["_p"];
+waitUntil {sleep 0.5; !alive player || {!alive _p} || {vehicle player != player} || {isNull (player getVariable ["OP_int_prisoner", objNull])}};
+sleep 1;
+if (!OP_int_busy && {!isNull (player getVariable ["OP_int_prisoner", objNull])}) then {[false] call OP_int_end};
+};
+};
+};
+_p setVariable ["OP_int_cfg", _cfg];
+if ((_cfg select 15) == 2) then {
+_p addAction ["<t color='#7bd3ff'>@@a_arrest@@</t>", {params ["_t"]; [_t] spawn {params ["_t"]; hint "@@h_arr1@@"; sleep 2.5; if (alive _t && {alive player} && {(player distance _t) < 3}) then {[[_t], {params ["_p"]; removeAllWeapons _p; _p setCaptive true; {_p disableAI _x} forEach ["MOVE", "PATH", "ANIM", "AUTOTARGET", "TARGET", "FSM"];}] remoteExec ["call", _t]; [_t, "Acts_AidlPsitMstpSsurWnonDnon_loop"] remoteExec ["switchMove", 0]; _t setVariable ["OP_int_arrested", true, true]; hint "@@h_arr2@@"} else {hint "@@h_arr3@@"}};}, nil, 6, true, true, "", "alive _target && {!(_target getVariable ['OP_int_arrested', false])}", 2];
+};
+_p addAction [format ["<t color='#ff5b32'>@@act_int@@%1</t>", _cfg select 0], {params ["_t"]; [_t] call OP_int_start;}, nil, 6, true, true, "", "alive _target && {isNull attachedTo _target} && {!alive (_target getVariable ['OP_int_by', objNull])} && {isNull (_this getVariable ['OP_int_prisoner', objNull])} && {((_target getVariable ['OP_int_cfg', []]) param [15, 1]) == 1 || {((_target getVariable ['OP_int_cfg', []]) param [15, 1]) == 2 && {_target getVariable ['OP_int_arrested', false]}} || {_target getVariable ['ace_captives_isHandcuffed', false]}}", 3];
+}] remoteExec ["spawn", 0, _u];`;
+
+function genInt() {
+  const text = $('int_itext').value.trim().replace(/\r?\n/g, '<br/>');
+  const cfg = arr([
+    sq($('int_name').value.trim() || S[lang].dflt_prisoner),
+    sq($('int_ititle').value.trim() || S[lang].dflt_ititle),
+    sqRaw(text || S[lang].dflt_nocontent),
+    sq($('int_reveal').value.trim()),
+    arr([arr(lines('int_l0').map(sq)), arr(lines('int_l1').map(sq)), arr(lines('int_l2').map(sq))]),
+    arr(lines('int_q').map(sq)),
+    arr([num('int_pq', 15), num('int_pi', 25), num('int_ph', 35)].map(String)),
+    String(Math.min(1, Math.max(0, num('int_dmg', 0.12)))),
+    arr([Math.max(0, num('int_ddelay', 60)), Math.max(0, num('int_drate', 0.5))].map(String)),
+    String(Math.max(0, num('int_radius', 10))),
+    $('int_start').value,
+    arr([Math.max(0.1, num('int_wmin', 0.8)), Math.max(0.1, num('int_wmax', 1.3))].map(String)),
+    arr(lines('int_done').map(sq)),
+    sq($('int_dead').value.trim() || S[lang].dflt_dead),
+    String(Math.min(0.9, Math.max(0.05, num('int_subh', 25) / 100))),
+    $('int_mode').value
+  ]);
+  return PRE + fill(oneLine(INT_SQF)).replace('%CFG%', () => cfg);
+}
+
+/* ------------------------------------------------------------ render */
+function setLines(id, a) { if (Array.isArray(a) && a.length) $(id).value = a.join('\n'); }
+function setVal(id, v) { if (typeof v === 'string' || typeof v === 'number') $(id).value = v; }
+function importJson(prefix, apply) {
+  const msg = $(prefix + '_import_msg');
+  try {
+    let t = $(prefix + '_import').value.trim();
+    const a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a < 0 || b < a) throw new Error(L('找不到 { ... }'));
+    apply(JSON.parse(t.slice(a, b + 1)));
+    render();
+    msg.textContent = L('已套用 ✔');
+    msg.style.color = '#7cfc00';
+  } catch (e) {
+    msg.textContent = L('格式錯誤：') + e.message;
+    msg.style.color = '#ff6b5b';
+  }
+}
+$('inf_import_btn').addEventListener('click', () => importJson('inf', d => {
+  setVal('inf_name', d.name); setVal('inf_title', d.title); setVal('inf_action', d.action); setVal('inf_greet', d.greeting);
+  if (Array.isArray(d.options) && d.options.length) {
+    $('inf_opts').textContent = '';
+    d.options.slice(0, 9).forEach(o => Array.isArray(o) ? addOpt(o[0] || '', o[1] || '', !!o[2], !!o[3]) : addOpt(o.q || '', o.a || '', !!o.end, !!o.key));
+  }
+}));
+$('int_import_btn').addEventListener('click', () => importJson('int', d => {
+  setVal('int_name', d.name); setVal('int_reveal', d.reveal); setVal('int_ititle', d.intelTitle);
+  if (typeof d.intelText === 'string') $('int_itext').value = d.intelText;
+  setLines('int_q', d.questions); setLines('int_l0', d.low); setLines('int_l1', d.mid); setLines('int_l2', d.high);
+  setLines('int_done', d.done); setVal('int_dead', d.dead);
+}));
+
+function render() {
+  $('inf_out').value = genInf();
+  $('int_out').value = genInt();
+}
+document.addEventListener('input', render);
+document.addEventListener('change', render);
+ready = true;
+render();
+</script>
+</body>
+</html>
